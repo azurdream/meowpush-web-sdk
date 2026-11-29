@@ -46,3 +46,11 @@ export type ButtonController = Readonly<{
   update(patch: ButtonPresentationUpdate): void;
   destroy(): void;
 }>;
+export type ChannelSubscribeButtonOptions = ButtonPresentationUpdate & Readonly<
+  | { channelSlug: string; channelUrl?: string | undefined }
+  | { channelSlug?: string | undefined; channelUrl: string }
+>;
+export type ChannelSubscribeButtonController = Readonly<{
+  update(patch: ButtonPresentationUpdate): void;
+  destroy(): void;
+}>;

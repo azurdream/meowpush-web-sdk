@@ -172,6 +172,63 @@ function runtimeErrors(page: Page) {
   return messages;
 }
 
+for (const entry of ['module', 'script'] as const) {
+  test(`channel subscribe ${entry} opens an isolated tab without submitting the form`, async ({ page, context, browserName }) => {
+    const channelsOrigin = 'https://channels.meowpush.com';
+    const publicUrl = `${channelsOrigin}/c/release_notes`;
+    const inviteUrl = `${channelsOrigin}/i/018f0b7c-1000-7000-8000-000000000001?source=sdk#invite=018f0b7c-1000-7000-8000-000000000002.${'a'.repeat(64)}`;
+    const destination = entry === 'module' ? publicUrl : inviteUrl;
+    // On macOS, Playwright WebKit does not surface tabs opened directly to the intercepted external URL.
+    const { search, hash } = new URL(destination);
+    const loopback = browserName === 'webkit' && process.platform === 'darwin'
+      ? `${sourceOrigin}/__test__/cors.html${search}${hash}`
+      : undefined;
+    if (!loopback) {
+      await context.route(`${channelsOrigin}/**`, (route) => route.fulfill({
+        contentType: 'text/html',
+        body: '<title>Channel fixture</title><h1>Channel fixture</h1>',
+      }));
+    }
+    await page.goto(EXAMPLE);
+    await page.evaluate(async ({ entry, inviteUrl, destination, loopback }) => {
+      if (loopback) {
+        const open = window.open.bind(window);
+        window.open = (url, target, features) => {
+          if (url !== destination) throw new Error('Unexpected channel destination');
+          return open(loopback, target, features);
+        };
+      }
+      const sdk = entry === 'module'
+        ? await import('/packages/app-connect/dist/ui.js')
+        : (window as any).MeowPushConnect;
+      const host = document.createElement('div');
+      host.id = 'channel-subscribe-fixture';
+      document.querySelector('#notification-form')!.append(host);
+      const target = entry === 'module' ? { channelSlug: ' Release_Notes ' } : { channelSlug: 'other', channelUrl: inviteUrl };
+      const subscription = sdk.mountChannelSubscribeButton(host, { ...target, locale: 'en', label: 'Initial label' });
+      subscription.update({ label: 'Subscribe to release notes' });
+    }, { entry, inviteUrl, destination, loopback });
+    const subscribe = page.getByRole('button', { name: 'Subscribe to release notes' });
+    await expect(subscribe).toBeVisible();
+    await expect(subscribe).toHaveAttribute('type', 'button');
+    await expect(page.locator('#channel-subscribe-fixture .mp-connect__face:not(.mp-connect__face--outgoing) .mp-connect__icon'))
+      .toHaveAttribute('src', 'https://meowpush.com/res/appicon/meowpush.png');
+
+    const opened = context.waitForEvent('page');
+    if (entry === 'module') await subscribe.press('Enter');
+    else await subscribe.click();
+    const channel = await opened;
+    await expect(channel).toHaveURL(loopback ?? destination);
+    await expect(channel.getByRole('heading', { name: loopback ? 'Direct CORS fixture' : 'Channel fixture' })).toBeVisible();
+    expect(await channel.evaluate(() => ({ isolated: window.opener === null, referrer: document.referrer })))
+      .toEqual({ isolated: true, referrer: '' });
+    await expect(page).toHaveURL(sourceOrigin + EXAMPLE);
+    await expect(page.locator('#saved')).toBeEmpty();
+    expect(await page.locator('#channel-subscribe-fixture').innerHTML()).not.toContain('#invite=');
+    await channel.close();
+  });
+}
+
 test('script button preopens an isolated window, polls, fills once and leaves saving to the host form', async ({
   page,
   context,

@@ -1,6 +1,6 @@
 # @azurdream/meowpush-app-connect
 
-Connect a web application to [MeowPush](https://meowpush.com) through explicit user authorization. Use the built-in button or a headless function to receive an application push key. No runtime dependencies.
+Connect a web application to MeowPush through explicit user authorization, or add a button that opens a MeowPush channel. Use the built-in connection button or a headless function to receive an application push key. No runtime dependencies. [MeowPush](https://meowpush.com)
 
 ## Install
 
@@ -34,11 +34,32 @@ The button handles the authorization window, progress, cancellation and retries.
 
 Set `iconUrl` to your service's own publicly accessible HTTPS icon, and replace the example name, description and website with your application's details.
 
-## Presentation
+## Channel subscription button
 
-Configure `label`, `locale: 'auto' | 'zh-CN' | 'en'`, `theme: 'auto' | 'light' | 'dark'` and `size: 'sm' | 'md'`. By default, the button follows the browser language and system appearance, with English as the language fallback.
+Place a container such as `<div id="subscribe-meowpush"></div>` where the button should appear. The button opens the channel in a new tab so visitors can review it and subscribe on MeowPush.
 
 ```js
+import { mountChannelSubscribeButton } from '@azurdream/meowpush-app-connect/ui';
+import '@azurdream/meowpush-app-connect/styles.css';
+
+const subscription = mountChannelSubscribeButton('#subscribe-meowpush', {
+  channelSlug: 'release_notes',
+});
+```
+
+Supply a `channelSlug` for a short name or `channelUrl` for a complete official HTTPS channel or invitation link. When both are supplied, `channelUrl` takes precedence and its query and fragment are preserved. Copy the full link from MeowPush when sharing an invitation. Use `subscription.destroy()` when removing the component.
+
+## Presentation
+
+Both buttons support `label`, `locale`, `theme` and `size`. Supported locales are `auto`, `zh-CN` and `en`. Themes are `auto`, `light` and `dark`, and sizes are `sm` and `md`. By default, the buttons follow the browser language and system appearance, with English as the language fallback. The subscription defaults are “Subscribe in MeowPush” and “使用喵 Push 订阅”.
+
+Set `label` at mount time or update it when your application language changes. On the connection button, `label` sets the idle text and the built-in labels describe authorization progress and outcomes.
+
+```js
+subscription.update({ label: 'Follow release notes' });
+subscription.update({ label: undefined }); // Restore the default for the active locale.
+connection.update({ label: 'Connect notifications' });
+connection.update({ label: undefined });
 connection.update({ locale: 'en', theme: 'dark', size: 'sm' });
 connection.update({ theme: undefined }); // Restore automatic appearance.
 connection.cancel(); // Stop an active operation.
@@ -169,11 +190,23 @@ Load the script and stylesheet from the same CDN release. The following example 
 
 The inline script contains your application's setup and callback. Save the filled input through your settings form, and call `connection.destroy()` if you remove its container in a single-page app.
 
+Use the same script and stylesheet for a channel button. Pass the short name or the full link you copied from MeowPush.
+
+```html
+<div id="subscribe-meowpush"></div>
+<script>
+  const subscription = MeowPushConnect.mountChannelSubscribeButton('#subscribe-meowpush', {
+    channelUrl: 'https://channels.meowpush.com/c/release_notes',
+    label: 'Follow release notes',
+  });
+</script>
+```
+
 The `examples/` directory contains a complete form example. For a pinned build, replace `latest` in both URLs with a released package version such as `1.2.3`. Copy the matching SHA-384 values from that version's `integrity.json` into the HTML `integrity` attributes. Pinned URLs support long-term caching. The `latest` URLs revalidate on reuse.
 
 ## Security and errors
 
-Core and UI imports are SSR-safe; invoke them only in the browser. The hosting page must use HTTPS or local HTTP (`localhost`, `127.0.0.1`, `[::1]`). API and authorization origins are fixed to the official MeowPush service.
+Core and UI imports are SSR-safe. Invoke the browser APIs in the browser. Application authorization requires a hosting page served over HTTPS or local HTTP (`localhost`, `127.0.0.1`, `[::1]`). API and authorization origins are fixed to the official MeowPush service.
 
 Errors expose stable `ConnectError.code` and `retryable` values, never raw responses, invitations or credentials. Common codes include `network_error`, `request_timeout`, `rate_limited`, `server_unavailable`, `rejected`, `expired`, `invalidated` and `cancelled`. Polling retries transient errors a bounded number of times; creation requests are never automatically replayed after a lost response.
 
