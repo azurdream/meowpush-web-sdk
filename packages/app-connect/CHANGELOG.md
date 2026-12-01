@@ -1,5 +1,11 @@
 # @azurdream/meowpush-app-connect
 
+## 0.2.0
+
+### Minor Changes
+
+- 0b29620: Add a channel subscription button to the UI module and browser script. Open a channel by its short name or a full MeowPush link, and customize the label at mount time or through `update()`.
+
 ## 0.1.1
 
 ### Patch Changes
