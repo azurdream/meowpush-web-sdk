@@ -6,6 +6,12 @@ export interface Runtime {
   setTimeout(callback: () => void, ms: number): ReturnType<typeof setTimeout>;
   clearTimeout(timer: ReturnType<typeof setTimeout>): void;
 }
+
+export function hasBrowserRuntime(): boolean {
+  return !!globalThis.window?.document && typeof globalThis.fetch === 'function'
+    && typeof AbortController === 'function' && typeof URL === 'function';
+}
+
 export function browserRuntime(): Runtime {
   return {
     window,

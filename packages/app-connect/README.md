@@ -8,6 +8,14 @@ Connect a web application to MeowPush through explicit user authorization, or ad
 pnpm add @azurdream/meowpush-app-connect
 ```
 
+## Check browser support
+
+One-click authorization requires HTTPS or HTTP on `localhost`, `127.0.0.1` or `[::1]`. Always let users enter a push key manually.
+
+`mountButton()` automatically disables the button and shows a localized hint on unsupported pages. To hide both, mount only when the check passes.
+
+For a custom button, call `isConnectSupported()` from the package root or `MeowPushConnect.isConnectSupported()` with the browser script. Hide or disable the button if it returns `false`. The check runs synchronously and returns `false` during SSR, so check again in the browser.
+
 ## Connection button
 
 ```js
@@ -73,19 +81,23 @@ Use `connect()` inside your own component to fill a settings field after authori
 
 ```jsx
 import { useEffect, useRef, useState } from 'react';
-import { connect } from '@azurdream/meowpush-app-connect';
+import { connect, isConnectSupported } from '@azurdream/meowpush-app-connect';
 
 export default function NotificationSettings() {
   const [pushKey, setPushKey] = useState('');
+  const [supported, setSupported] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [authorizationUrl, setAuthorizationUrl] = useState('');
   const [error, setError] = useState('');
   const activeRequest = useRef(null);
 
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  useEffect(() => {
+    setSupported(isConnectSupported());
+    return () => activeRequest.current?.abort();
+  }, []);
 
   async function handleConnect() {
-    if (activeRequest.current) return;
+    if (!supported || activeRequest.current) return;
     const controller = new AbortController();
     activeRequest.current = controller;
     setConnecting(true);
@@ -133,9 +145,12 @@ export default function NotificationSettings() {
           onChange={(event) => setPushKey(event.target.value)}
         />
       </label>
-      <button type="button" disabled={connecting} onClick={handleConnect}>
-        {connecting ? 'Connecting…' : 'Connect notifications'}
-      </button>
+      {supported && (
+        <button type="button" disabled={connecting} onClick={handleConnect}>
+          {connecting ? 'Connecting…' : 'Connect notifications'}
+        </button>
+      )}
+      {supported === false && <p>One-click connection is unavailable here. Enter your push key manually.</p>}
       {connecting && <button type="button" onClick={handleCancel}>Cancel</button>}
       {authorizationUrl && (
         <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
@@ -206,7 +221,7 @@ The `examples/` directory contains a complete form example. For a pinned build, 
 
 ## Security and errors
 
-Core and UI imports are SSR-safe. Invoke the browser APIs in the browser. Application authorization requires a hosting page served over HTTPS or local HTTP (`localhost`, `127.0.0.1`, `[::1]`). API and authorization origins are fixed to the official MeowPush service.
+Core and UI imports are SSR-safe. `connect()` rechecks the page origin and rejects disallowed origins with `insecure_origin`, including in manual authorization mode. API and authorization origins are fixed to the official MeowPush service. Use HTTPS to protect keys sent to your server, including keys entered manually.
 
 Errors expose stable `ConnectError.code` and `retryable` values, never raw responses, invitations or credentials. Common codes include `network_error`, `request_timeout`, `rate_limited`, `server_unavailable`, `rejected`, `expired`, `invalidated` and `cancelled`. Polling retries transient errors a bounded number of times; creation requests are never automatically replayed after a lost response.
 

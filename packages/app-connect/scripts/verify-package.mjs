@@ -17,12 +17,13 @@ try {
   await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
   execFileSync('npm', ['install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', tarball], { env: npmEnvironment, cwd: consumer, stdio: 'inherit' });
   await writeFile(join(consumer, 'verify.mjs'), `
-import { connect } from '@azurdream/meowpush-app-connect';
+import { connect, isConnectSupported } from '@azurdream/meowpush-app-connect';
 import { mountButton, mountChannelSubscribeButton } from '@azurdream/meowpush-app-connect/ui';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 if (typeof connect !== 'function' || typeof mountButton !== 'function' || typeof mountChannelSubscribeButton !== 'function') throw new Error('Missing public exports');
+if (isConnectSupported() !== false) throw new Error('Expected SSR support check to return false');
 try { await connect({ application: { name: 'SSR import check' } }); throw new Error('Expected browser requirement'); } catch (e) { if (e.code !== 'browser_required') throw e; }
 try { mountChannelSubscribeButton('#channel', { channelSlug: 'news' }); throw new Error('Expected browser requirement'); } catch (e) { if (e.code !== 'browser_required') throw e; }
 try { await import('@azurdream/meowpush-app-connect/dist/internal/connector.js'); throw new Error('Internal path exposed'); } catch (e) { if (e.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw e; }
@@ -30,6 +31,7 @@ const prefix = './node_modules/@azurdream/meowpush-app-connect/dist/';
 const context = {};
 runInNewContext(await readFile(prefix + 'connect.min.js', 'utf8'), context);
 if (typeof context.MeowPushConnect.connect !== 'function' || typeof context.MeowPushConnect.mountButton !== 'function' || typeof context.MeowPushConnect.mountChannelSubscribeButton !== 'function') throw new Error('Missing IIFE public API');
+if (context.MeowPushConnect.isConnectSupported() !== false) throw new Error('Expected IIFE support check to return false outside a browser');
 const manifest = JSON.parse(await readFile(prefix + 'integrity.json', 'utf8'));
 for (const [file, hash] of Object.entries(manifest)) {
   if ('sha384-' + createHash('sha384').update(await readFile(prefix + file)).digest('base64') !== hash) throw new Error('Integrity mismatch');
@@ -38,8 +40,9 @@ console.log('Installed package: public exports, SSR, private-path denial, IIFE a
 `);
   execFileSync(process.execPath, ['verify.mjs'], { cwd: consumer, stdio: 'inherit' });
   await writeFile(join(consumer, 'types.ts'), `
-import { connect, type ConnectOptions } from '@azurdream/meowpush-app-connect';
+import { connect, isConnectSupported, type ConnectOptions } from '@azurdream/meowpush-app-connect';
 import { mountButton, mountChannelSubscribeButton, type ButtonPresentationUpdate, type ChannelSubscribeButtonOptions, type ChannelSubscribeButtonController } from '@azurdream/meowpush-app-connect/ui';
+const supported: boolean = isConnectSupported();
 const normal: ConnectOptions = { application: { name: 'Example' }, authorization: { mode: 'popup', position: 'center' } };
 const defaultPlacement: ConnectOptions = { application: { name: 'Example' }, authorization: { mode: 'popup', position: 'browser-default' } };
 // @ts-expect-error Position must be one of the supported placement modes.

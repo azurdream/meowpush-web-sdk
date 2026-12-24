@@ -46,6 +46,7 @@
 .mp-connect .mp-connect__button:focus-visible:not(:disabled) { border-color: var(--mp-connect-brand); }
 .mp-connect .mp-connect__button:active:not(:disabled) { border-color: var(--mp-connect-brand-pressed); }
 .mp-connect .mp-connect__button:disabled { cursor: default; opacity: .75; }
+.mp-connect[data-state="idle"] .mp-connect__button:disabled { cursor: not-allowed; opacity: .55; }
 .mp-connect .mp-connect__icon { flex: 0 0 21px; display: block; width: 21px; height: 21px; object-fit: contain; }
 .mp-connect .mp-connect__icon[data-failed="true"] { visibility: hidden; }
 .mp-connect .mp-connect__content { position: relative; display: block; }

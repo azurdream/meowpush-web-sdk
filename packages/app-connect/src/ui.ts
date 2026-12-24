@@ -1,13 +1,14 @@
-import { connect, ConnectError } from './index.js';
+import { connect, ConnectError, isConnectSupported } from './index.js';
 import { createButtonView, renderButtonAppearance, resolveButtonContainer, validateButtonPresentation } from './internal/button-view.js';
 import { messages, resolveLocale } from './internal/i18n.js';
 import { observe } from './internal/observers.js';
+import { hasBrowserRuntime } from './internal/runtime.js';
 import type { ButtonController, ButtonOptions, ButtonPresentationUpdate, ConnectOptions, ConnectState } from './types.js';
 export { mountChannelSubscribeButton } from './internal/channel-subscribe-button.js';
 export type { ButtonController, ButtonOptions, ButtonPresentationUpdate, ChannelSubscribeButtonController, ChannelSubscribeButtonOptions } from './types.js';
 
 type ButtonState = 'idle' | 'creating' | 'waiting' | 'succeeded' | 'rejected' | 'expired' | 'invalidated' | 'error';
-type StatusMessage = ConnectState | 'hint' | 'callbackError' | 'insecure' | 'unavailable' | 'limited';
+type StatusMessage = ConnectState | 'hint' | 'callbackError' | 'insecure' | 'unsupportedBrowser' | 'unavailable' | 'limited';
 type ShortMessage = Extract<keyof ReturnType<typeof messages>, `short${string}`>;
 function errorMessage(error: ConnectError): ShortMessage {
   switch (error.code) {
@@ -34,6 +35,7 @@ export function mountButton(container: HTMLElement | string, options: ButtonOpti
   if (options.onError !== undefined && typeof options.onError !== 'function') throw new ConnectError('invalid_options');
   const doc = target.ownerDocument;
   const view = doc.defaultView;
+  const supported = isConnectSupported();
   const { root, row, button, content } = createButtonView(doc);
   const link = doc.createElement('a'); link.className = 'mp-connect__link'; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.referrerPolicy = 'no-referrer'; link.hidden = true;
   const status = doc.createElement('p'); status.className = 'mp-connect__status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.id = `mp-connect-status-${++statusId}`;
@@ -48,7 +50,7 @@ export function mountButton(container: HTMLElement | string, options: ButtonOpti
   let transientError = false;
   let state: ButtonState = 'idle';
   let shortMessage: ShortMessage = 'shortError';
-  let statusMessage: StatusMessage = 'hint';
+  let statusMessage: StatusMessage = supported ? 'hint' : hasBrowserRuntime() ? 'insecure' : 'unsupportedBrowser';
   let linkMessage: 'reopen' | 'continue' = 'continue';
   const terminal = () => !['idle', 'creating', 'waiting'].includes(state) && !transientError;
   const renderPresentation = () => {
@@ -67,7 +69,7 @@ export function mountButton(container: HTMLElement | string, options: ButtonOpti
     button.setAttribute('aria-label', state === 'succeeded' ? text.accessibleDone : terminal() ? `${label}. ${text.reset}` : state === 'idle' && presentation.label ? `${label} · MeowPush` : label);
     // Once an invitation exists, the primary control itself cancels waiting.
     // Keep it disabled while creating or handing an approved key to the host.
-    button.disabled = (running && state !== 'waiting') || transientError;
+    button.disabled = !supported || (running && state !== 'waiting') || transientError;
     if (running) button.setAttribute('aria-busy', 'true');
     else button.removeAttribute('aria-busy');
     link.textContent = text[linkMessage];
@@ -163,7 +165,7 @@ export function mountButton(container: HTMLElement | string, options: ButtonOpti
     if (terminal()) { reset(); return; }
     void start();
   };
-  button.addEventListener('click', onClick);
+  if (supported) button.addEventListener('click', onClick);
   return Object.freeze({
     cancel: stop,
     update(patch: ButtonPresentationUpdate) {

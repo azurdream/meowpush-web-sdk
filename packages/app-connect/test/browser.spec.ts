@@ -117,6 +117,7 @@ async function openExample(page: Page) {
   await page.goto(EXAMPLE);
   await expect(page).toHaveTitle('MeowPush App Connect example');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(page.locator('#connect-option')).toBeVisible();
   await expect(page.getByRole('button', { name: buttonName })).toBeVisible();
   const icon = page.locator('img.mp-connect__icon');
   await expect(icon).toHaveAttribute('src', 'https://meowpush.com/res/appicon/meowpush.png');
@@ -171,6 +172,40 @@ function runtimeErrors(page: Page) {
   });
   return messages;
 }
+
+test('LAN HTTP disables only authorization and leaves manual key entry available', async ({ page, context, browserName }) => {
+  const origin = 'http://192.168.1.2:5700';
+  const errors = runtimeErrors(page);
+  const state = await mockAuthorization(context);
+  // Serve the local example under a LAN origin without accessing the LAN.
+  await page.route(origin + '/**', async (route) => {
+    const response = await route.fetch({ url: sourceOrigin + new URL(route.request().url()).pathname });
+    await route.fulfill({ response });
+  });
+  await page.goto(origin + EXAMPLE);
+  await expect(page).toHaveURL(origin + EXAMPLE);
+  await expect(page).toHaveTitle('MeowPush App Connect example');
+  await expect(page.locator('#connect-option')).toBeHidden();
+  const button = page.getByRole('button', { name: buttonName });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAccessibleDescription(/HTTPS or localhost.*enter your push key manually/);
+  await audit(page, 'lan-http');
+  await page.locator('#push-key').fill('manual-example');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.locator('#saved')).toHaveText('Demo settings saved for this page only.');
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    (window as any).MeowPushConnect.mountChannelSubscribeButton(host, { channelSlug: 'news', locale: 'en' });
+  });
+  await expect(page.getByRole('button', { name: 'Subscribe in MeowPush' })).toBeEnabled();
+  expect(context.pages()).toHaveLength(1);
+  expect(state.creates).toBe(0);
+  // Firefox warns about the masked key field on this deliberately HTTP-only page.
+  const expectedWarning = (message: string) => browserName === 'firefox'
+    && message.includes('Password fields present on an insecure (http://) page.') && message.includes(origin + EXAMPLE);
+  expect(errors.filter((message) => !expectedWarning(message))).toEqual([]);
+});
 
 for (const entry of ['module', 'script'] as const) {
   test(`channel subscribe ${entry} opens an isolated tab without submitting the form`, async ({ page, context, browserName }) => {

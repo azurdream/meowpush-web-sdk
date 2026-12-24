@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { connect, isConnectSupported } from '../src/index.js';
 import { createConnector } from '../src/internal/connector.js';
 import { API_URL } from '../src/internal/endpoints.js';
 import { ConnectError } from '../src/errors.js';
@@ -32,7 +33,50 @@ function placeholder() {
   return p;
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-31T02:00:00Z')); });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('isConnectSupported', () => {
+  it.each([
+    ['https://panel.example:8443/settings', true],
+    ['http://localhost:5700', true],
+    ['http://127.0.0.1:5700', true],
+    ['http://[::1]:5700', true],
+    ['http://192.168.1.2:5700', false],
+    ['http://panel.example', false],
+    ['http://127.0.0.2', false],
+    ['about:blank', false],
+    ['', false],
+  ] as const)('matches connect on "%s" without opening a window or fetching', async (url, supported) => {
+    const location = url ? new URL(url) : { protocol: 'https:', hostname: 'panel.example', origin: '' };
+    const open = vi.fn(() => null);
+    const fetch = vi.fn();
+    vi.stubGlobal('window', { document, location, open });
+    vi.stubGlobal('fetch', fetch);
+    expect(isConnectSupported()).toBe(supported);
+    expect(open).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+
+    // A blocked popup proves that a permitted page reached the next step.
+    await expect(connect({ application: { name: 'Example', websiteUrl: 'https://service.example' } }))
+      .rejects.toMatchObject({ code: supported ? 'popup_blocked' : 'insecure_origin' });
+    expect(open).toHaveBeenCalledTimes(supported ? 1 : 0);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects an opaque origin even in manual mode on an HTTPS page', async () => {
+    vi.stubGlobal('window', { document, location: new URL('https://panel.example'), origin: 'null' });
+    vi.stubGlobal('fetch', vi.fn());
+    expect(isConnectSupported()).toBe(false);
+    await expect(connect(options())).rejects.toMatchObject({ code: 'insecure_origin' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['window', 'fetch', 'AbortController', 'URL'])('requires %s before starting authorization', async (name) => {
+    vi.stubGlobal(name, undefined);
+    expect(isConnectSupported()).toBe(false);
+    await expect(connect(options())).rejects.toMatchObject({ code: 'browser_required' });
+  });
+});
 
 describe('browser authorization protocol', () => {
   it('delivers only the key, uses the narrow routes, and omits ambient credentials', async () => {
@@ -158,10 +202,6 @@ describe('browser authorization protocol', () => {
     await expect(connect({ application: { name: 'X' }, authorization: { mode: 'manual' } } as ConnectOptions)).rejects.toMatchObject({ code: 'invalid_options' });
     await expect(connect(options({ apiBaseUrl: 'https://evil.example' }))).rejects.toMatchObject({ code: 'invalid_options' });
     expect(fetch).not.toHaveBeenCalled();
-  });
-  it('rejects an insecure remote page', async () => {
-    const { connect, rt } = setup(); Object.defineProperty(rt.window, 'location', { value: new URL('http://192.168.1.2/') });
-    await expect(connect(options())).rejects.toMatchObject({ code: 'insecure_origin' });
   });
 });
 

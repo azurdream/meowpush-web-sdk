@@ -14,6 +14,37 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(created()).mockResolvedValueOnce(result()));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+it('keeps a disabled label and localized guidance without starting a connection', () => {
+  const open = vi.fn();
+  vi.stubGlobal('window', { document, location: new URL('http://192.168.1.2:5700'), open });
+  const observer = vi.fn();
+  const handle = mountButton('#button', {
+    application: { name: 'Example' }, locale: 'zh-CN', onSuccess: observer, onError: observer, onStateChange: observer,
+  });
+  const button = document.querySelector('button')!;
+  const status = document.getElementById(button.getAttribute('aria-describedby')!)!;
+  expect(button.disabled).toBe(true);
+  expect(buttonLabel()).toBe('连接喵 Push');
+  expect(status.textContent).toBe('一键连接需要 HTTPS 或 localhost，您仍可手动填写推送密钥。');
+  handle.update({ locale: 'en', label: 'Connect notifications' });
+  expect(button.disabled).toBe(true);
+  expect(buttonLabel()).toBe('Connect notifications');
+  expect(status.textContent).toContain('enter your push key manually');
+  button.dispatchEvent(new MouseEvent('click'));
+  expect(observer).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  handle.destroy();
+});
+
+it('explains missing browser support even on HTTPS', () => {
+  vi.stubGlobal('fetch', undefined);
+  const handle = mountButton('#button', { application: { name: 'Example' }, onSuccess() {} });
+  expect(document.querySelector('button')!.disabled).toBe(true);
+  expect(document.querySelector('.mp-connect__status')!.textContent).toContain('browser');
+  handle.destroy();
+});
+
 it('renders a native button, handles fallback and double clicks, delivers once without submitting', async () => {
   const success = vi.fn(); const submit = vi.fn(); document.querySelector('form')!.addEventListener('submit', submit);
   mountButton('#button', { application: { name: 'Example' }, locale: 'zh-CN', onSuccess: success });

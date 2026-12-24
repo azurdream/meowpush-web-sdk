@@ -71,9 +71,13 @@ function trustedAuthorization(value: unknown, rid: string): string {
   if (u.origin !== AUTH_ORIGIN || u.pathname !== '/new-app' || u.username || u.password || u.hash || u.searchParams.get('rid') !== rid || [...u.searchParams].length !== 1) throw new ConnectError('invalid_response');
   return u.href;
 }
-function permittedPage(w: Window): boolean {
-  const { protocol, hostname, origin } = w.location;
-  return origin !== 'null' && (protocol === 'https:' || (protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname)));
+export function permittedPage(w: Window): boolean {
+  try {
+    const { protocol, hostname, origin } = w.location;
+    // A sandboxed frame can have an HTTPS URL but an opaque request origin.
+    if (!origin || origin === 'null' || w.origin === 'null') return false;
+    return protocol === 'https:' || (protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname));
+  } catch { return false; }
 }
 
 type Placeholder = { window: Window; document: Document };

@@ -1,4 +1,5 @@
 const input = document.querySelector('#push-key');
+document.querySelector('#connect-option').hidden = !MeowPushConnect.isConnectSupported();
 const controller = MeowPushConnect.mountButton('#connect', {
   application: {
     name: 'Example Service',
